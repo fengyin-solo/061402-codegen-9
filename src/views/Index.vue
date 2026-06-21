@@ -5,6 +5,62 @@
       <p>在荒岛上建立你的生存基地</p>
     </div>
     
+    <el-dialog
+      v-model="tradeDialogVisible"
+      title="🏕️ 交易营地 - 访客来访"
+      width="500px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+    >
+      <div v-if="currentVisitor" class="trade-content">
+        <div class="visitor-info">
+          <div class="visitor-avatar">{{ currentVisitor.avatar }}</div>
+          <div class="visitor-details">
+            <div class="visitor-name">{{ currentVisitor.name }}</div>
+            <div class="visitor-desc">{{ currentVisitor.description }}</div>
+          </div>
+        </div>
+        
+        <div class="trade-offer">
+          <div class="trade-section">
+            <div class="trade-label">访客需要</div>
+            <div class="trade-items">
+              <div v-for="(amount, resource) in currentVisitor.wants" :key="resource" class="trade-item">
+                <span class="trade-icon">{{ getResourceIcon(resource) }}</span>
+                <span class="trade-amount">{{ amount }}</span>
+                <span class="trade-name">{{ getResourceName(resource) }}</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="trade-arrow">⬇️ 交换 ⬇️</div>
+          
+          <div class="trade-section">
+            <div class="trade-label">访客提供</div>
+            <div class="trade-items">
+              <div v-for="(amount, resource) in currentVisitor.gives" :key="resource" class="trade-item give">
+                <span class="trade-icon">{{ getResourceIcon(resource) }}</span>
+                <span class="trade-amount">{{ amount }}</span>
+                <span class="trade-name">{{ getResourceName(resource) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="trade-status">
+          <div v-if="canTrade" class="status-ok">✅ 你有足够的资源进行交易</div>
+          <div v-else class="status-no">❌ 资源不足，无法交易</div>
+        </div>
+      </div>
+      
+      <template #footer>
+        <el-button @click="declineTrade">婉拒访客</el-button>
+        <el-button type="primary" :disabled="!canTrade" @click="acceptTrade">
+          接受交易
+        </el-button>
+      </template>
+    </el-dialog>
+    
     <div class="island-main">
       <div class="stats-panel">
         <div class="stat-card">
@@ -133,7 +189,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
 const resources = ref({
@@ -146,6 +202,110 @@ const resources = ref({
 const messageLog = ref([
   { time: '00:00', content: '你来到了一个荒岛，开始你的生存之旅吧！' }
 ]);
+
+const tradeDialogVisible = ref(false);
+const currentVisitor = ref(null);
+
+const visitorTemplates = [
+  { name: '流浪商人老王', avatar: '🧔', description: '一个走南闯北的老商人，带着各种稀奇古怪的物资。' },
+  { name: '探险家小美', avatar: '👩‍🚀', description: '勇敢的女探险家，在各岛屿间穿梭寻找宝藏。' },
+  { name: '渔夫老李', avatar: '🎣', description: '经验丰富的老渔夫，船上装满了新鲜海产。' },
+  { name: '木匠小张', avatar: '👨‍🔧', description: '手艺精湛的木匠，背着满满一工具箱的工具和木材。' },
+  { name: '矿工大叔', avatar: '⛏️', description: '刚从矿洞出来的矿工，带着沉甸甸的矿石。' },
+  { name: '采药婆婆', avatar: '👵', description: '懂药理的老婆婆，采集了各种珍贵药草。' },
+  { name: '水手阿飞', avatar: '⚓', description: '搁浅的水手，带着一些船上的物资。' },
+  { name: '猎人阿强', avatar: '🏹', description: '身手矫健的猎人，刚狩猎归来。' }
+];
+
+const resourceKeys = ['food', 'water', 'wood', 'stone'];
+
+const getResourceIcon = (key) => {
+  const icons = { food: '🍖', water: '💧', wood: '🪵', stone: '⛏️' };
+  return icons[key] || '📦';
+};
+
+const getResourceName = (key) => {
+  const names = { food: '食物', water: '淡水', wood: '木材', stone: '石头' };
+  return names[key] || key;
+};
+
+const canTrade = computed(() => {
+  if (!currentVisitor.value) return false;
+  for (const [resource, amount] of Object.entries(currentVisitor.value.wants)) {
+    if (resources.value[resource] < amount) {
+      return false;
+    }
+  }
+  return true;
+});
+
+const generateVisitor = () => {
+  const template = visitorTemplates[Math.floor(Math.random() * visitorTemplates.length)];
+  
+  const wantCount = Math.floor(Math.random() * 2) + 1;
+  const giveCount = Math.floor(Math.random() * 2) + 1;
+  
+  const shuffled = [...resourceKeys].sort(() => Math.random() - 0.5);
+  const wantResources = shuffled.slice(0, wantCount);
+  const remainingResources = shuffled.slice(wantCount);
+  const giveResources = remainingResources.slice(0, giveCount);
+  
+  const wants = {};
+  const gives = {};
+  
+  for (const res of wantResources) {
+    wants[res] = Math.floor(Math.random() * 30) + 10;
+  }
+  
+  for (const res of giveResources) {
+    gives[res] = Math.floor(Math.random() * 35) + 15;
+  }
+  
+  return {
+    ...template,
+    wants,
+    gives,
+    id: Date.now()
+  };
+};
+
+const triggerVisitorEvent = () => {
+  if (tradeDialogVisible.value) return;
+  
+  currentVisitor.value = generateVisitor();
+  tradeDialogVisible.value = true;
+  addMessage(`🏕️ ${currentVisitor.value.name}来访了你的营地，想要进行物资交换！`);
+};
+
+const acceptTrade = () => {
+  if (!canTrade.value) return;
+  
+  for (const [resource, amount] of Object.entries(currentVisitor.value.wants)) {
+    resources.value[resource] -= amount;
+  }
+  
+  for (const [resource, amount] of Object.entries(currentVisitor.value.gives)) {
+    resources.value[resource] += amount;
+  }
+  
+  const giveStr = Object.entries(currentVisitor.value.wants)
+    .map(([k, v]) => `${v}${getResourceName(k)}`).join('、');
+  const getStr = Object.entries(currentVisitor.value.gives)
+    .map(([k, v]) => `${v}${getResourceName(k)}`).join('、');
+  
+  addMessage(`💰 与${currentVisitor.value.name}完成交易：付出${giveStr}，获得${getStr}`);
+  ElMessage.success('交易完成！');
+  
+  tradeDialogVisible.value = false;
+  currentVisitor.value = null;
+};
+
+const declineTrade = () => {
+  addMessage(`👋 你婉拒了${currentVisitor.value.name}的交易提议，访客离开了营地。`);
+  tradeDialogVisible.value = false;
+  currentVisitor.value = null;
+  ElMessage.info('访客已离开');
+};
 
 const mapGrid = ref([
   { type: 'forest', icon: '🌳', explored: true },
@@ -300,6 +460,13 @@ onMounted(() => {
       });
     }
   }, 60000); // 每分钟消耗一次
+  
+  // 定期随机触发访客事件
+  setInterval(() => {
+    if (Math.random() < 0.3) {
+      triggerVisitorEvent();
+    }
+  }, 120000); // 每2分钟检查一次，30%概率触发
 });
 </script>
 
@@ -550,5 +717,132 @@ onMounted(() => {
   .action-grid {
     grid-template-columns: 1fr;
   }
+}
+</style>
+
+<style>
+.trade-content {
+  padding: 10px 0;
+}
+
+.visitor-info {
+  display: flex;
+  align-items: center;
+  padding: 20px;
+  background: linear-gradient(135deg, #f0f7ff 0%, #e8f0fe 100%);
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+
+.visitor-avatar {
+  font-size: 64px;
+  margin-right: 20px;
+}
+
+.visitor-details {
+  flex: 1;
+}
+
+.visitor-name {
+  font-size: 20px;
+  font-weight: bold;
+  color: #333;
+  margin-bottom: 8px;
+}
+
+.visitor-desc {
+  font-size: 14px;
+  color: #666;
+  line-height: 1.5;
+}
+
+.trade-offer {
+  background: #fafafa;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.trade-section {
+  margin-bottom: 16px;
+}
+
+.trade-section:last-child {
+  margin-bottom: 0;
+}
+
+.trade-label {
+  font-size: 14px;
+  font-weight: bold;
+  color: #666;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.trade-items {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.trade-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 20px;
+  background: white;
+  border-radius: 8px;
+  border: 2px solid #ff6b6b;
+  min-width: 80px;
+}
+
+.trade-item.give {
+  border-color: #51cf66;
+  background: #f0fff4;
+}
+
+.trade-icon {
+  font-size: 32px;
+  margin-bottom: 4px;
+}
+
+.trade-amount {
+  font-size: 24px;
+  font-weight: bold;
+  color: #333;
+}
+
+.trade-name {
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
+}
+
+.trade-arrow {
+  text-align: center;
+  font-size: 16px;
+  color: #999;
+  margin: 12px 0;
+  font-weight: bold;
+}
+
+.trade-status {
+  text-align: center;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.status-ok {
+  background: #f0fff4;
+  color: #51cf66;
+  font-weight: bold;
+}
+
+.status-no {
+  background: #fff0f0;
+  color: #ff6b6b;
+  font-weight: bold;
 }
 </style>
